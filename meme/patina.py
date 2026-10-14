@@ -46,7 +46,10 @@ class PatinaProcessor:
             if not paths:
                 raise ValueError("未捕捉到图片")
             sender_uid = event.message_obj.sender.user_id
-            await self.resolver.download_media(f"http://q.qlogo.cn/headimg_dl?dst_uin={sender_uid}&spec=640", avatar_path, event)
+            if event.get_platform_name() == "telegram":
+                PILImage.new("RGBA", (32, 32), (0, 0, 0, 0)).save(avatar_path, format="PNG")
+            else:
+                await self.resolver.download_media(f"http://q.qlogo.cn/headimg_dl?dst_uin={sender_uid}&spec=640", avatar_path, event)
             base = PILImage.open(paths[0]).convert("RGB")
             logo = PILImage.open(avatar_path).convert("RGBA")
             w, h = base.size

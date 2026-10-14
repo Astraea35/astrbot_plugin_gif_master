@@ -9,7 +9,7 @@ import urllib.parse
 from pathlib import PurePosixPath
 from PIL import Image as PILImage, ImageFont
 from astrbot.api.event import AstrMessageEvent
-from astrbot.api.message_components import Image as AstrImage
+from astrbot.api.message_components import Image as AstrImage, File, Reply
 
 class MediaResolver:
     def __init__(self, config: dict, context):
@@ -17,6 +17,9 @@ class MediaResolver:
         self.context = context
 
     async def get_media_url(self, event: AstrMessageEvent, type_req="image", is_template=False):
+        if event.get_platform_name() == "telegram":
+            urls = await self.get_media_urls(event, type_req, count=1)
+            return urls[0] if urls else None
         def extract_path(comp):
             return getattr(comp, "url", None) or getattr(comp, "file_id", None) or getattr(comp, "path", None) or getattr(comp, "file", None)
             
@@ -84,6 +87,7 @@ class MediaResolver:
     async def get_media_urls(self, event: AstrMessageEvent, type_req="image", count=1, include_at=False):
         """Collect multiple media URLs while reusing normal message/reply resolution."""
         urls = []
+        include_at = include_at and event.get_platform_name() == "aiocqhttp"
 
         def extract_path(comp):
             return getattr(comp, "url", None) or getattr(comp, "file_id", None) or getattr(comp, "path", None) or getattr(comp, "file", None)
@@ -95,6 +99,12 @@ class MediaResolver:
             chains.append(event.message_obj.message_chain)
         if hasattr(event.message_obj, "message"):
             chains.append(event.message_obj.message)
+        if event.get_platform_name() == "telegram":
+            chains.extend(
+                component.chain or []
+                for component in list(getattr(event.message_obj, "message", []))
+                if isinstance(component, Reply)
+            )
 
         for chain in chains:
             for comp in chain:
@@ -142,6 +152,19 @@ class MediaResolver:
             raise Exception("媒体地址/标识为空")
             
         url = str(url).strip()
+        if (
+            event.get_platform_name() == "telegram" and os.path.isfile(url)
+            and os.path.splitext(url)[1].lower() in {".mp4", ".webm"}
+            and target_path.endswith(".img")
+        ):
+            process = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-y", "-i", url, "-vf", "fps=15", "-f", "gif", target_path,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+            )
+            _, error = await process.communicate()
+            if process.returncode:
+                raise RuntimeError("Telegram 动图转换失败: " + error.decode(errors="replace")[-200:])
+            return
 
         if url.startswith("http://") or url.startswith("https://"):
             async with aiohttp.ClientSession() as sess:
@@ -285,7 +308,9 @@ class MediaResolver:
     save_webp_safely = save_gif_safely
 
     async def respond_result(self, event: AstrMessageEvent, file_path: str):
-        if self.config.get("send_mode") == "作为文件发送":
+        if self.config.get("send_mode") == "作为文件发送" and event.get_platform_name() == "telegram":
+            await event.send(event.chain_result([File(name=os.path.basename(file_path), file=file_path)]))
+        elif self.config.get("send_mode") == "作为文件发送":
             with open(file_path, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode()
             extension = os.path.splitext(file_path)[1] or ".gif"

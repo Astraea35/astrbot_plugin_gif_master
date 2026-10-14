@@ -23,14 +23,20 @@ class TemplateProcessor:
             await event.send(event.plain_result("⚠️ 此指令需要 @ 一个用户作为互动对象！"))
             return
         if not target_url:
+            if event.get_platform_name() == "telegram":
+                await event.send(event.plain_result("请发送图片或回复图片后使用此指令。"))
+                return
             target_url = f"http://q.qlogo.cn/headimg_dl?dst_uin={event.message_obj.sender.user_id}&spec=640"
         
         input_target = os.path.join(self.temp_dir, f"target_{uuid.uuid4().hex[:6]}.png")
         input_self = None
         if require_at:
             input_self = os.path.join(self.temp_dir, f"self_{uuid.uuid4().hex[:6]}.png")
-            self_url = f"http://q.qlogo.cn/headimg_dl?dst_uin={event.message_obj.sender.user_id}&spec=640"
-            await self.resolver.download_media(self_url, input_self, event)
+            if event.get_platform_name() == "telegram":
+                PILImage.new("RGBA", (64, 64), (64, 128, 192, 255)).save(input_self)
+            else:
+                self_url = f"http://q.qlogo.cn/headimg_dl?dst_uin={event.message_obj.sender.user_id}&spec=640"
+                await self.resolver.download_media(self_url, input_self, event)
         
         out_path = os.path.join(self.temp_dir, f"tpl_{uuid.uuid4().hex[:6]}.gif")
         try:

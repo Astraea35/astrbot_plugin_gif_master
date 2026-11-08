@@ -11,12 +11,22 @@
         "default": true
     },
     "max_size_mb": {
-        "description": "允许处理的最大输入图片/视频大小 (MB)",
+        "description": "允许处理的最大输入图片/视频大小 (MiB)，超限拒绝处理",
         "type": "int",
         "default": 10
     },
+    "max_concurrent_tasks": {
+        "description": "同时处理的任务数，超出后排队等待（建议1-2）",
+        "type": "int",
+        "default": 2
+    },
+    "task_timeout_seconds": {
+        "description": "单个任务的处理超时（秒，不含排队时间）；超时后等待工作线程安全收尾",
+        "type": "int",
+        "default": 180
+    },
     "default_width": {
-        "description": "视频转GIF的默认输出宽度（像素，推荐320-480之间）",
+        "description": "视频转GIF的默认宽度上限（不放大更小的视频，推荐320-480）",
         "type": "int",
         "default": 400
     },
@@ -26,7 +36,7 @@
         "default": 720
     },
     "default_fps": {
-        "description": "视频转GIF的默认输出帧率（FPS，推荐10-20之间）",
+        "description": "视频转GIF的输出帧率上限（原视频帧率更低时保留原帧率，推荐10-20之间）",
         "type": "int",
         "default": 15
     },

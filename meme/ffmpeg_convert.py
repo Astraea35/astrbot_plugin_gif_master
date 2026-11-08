@@ -1,9 +1,13 @@
-import os
-import re
+import argparse
+import math
+import shlex
 import uuid
-import asyncio
-import subprocess
+from pathlib import Path
+
+from astrbot.api import logger
+
 from .utils import MediaResolver
+
 
 class FfmpegConverter:
     def __init__(self, temp_dir: str, config: dict, resolver: MediaResolver):
@@ -12,66 +16,88 @@ class FfmpegConverter:
         self.resolver = resolver
 
     async def handle_conversion(self, event, args: str):
+        try:
+            parser = argparse.ArgumentParser(
+                add_help=False, exit_on_error=False, allow_abbrev=False
+            )
+            parser.add_argument(
+                "-w", type=int, default=int(self.config.get("default_width", 400))
+            )
+            parser.add_argument("-s", type=float, default=1.0)
+            parser.add_argument("-r", action="store_true")
+            parser.add_argument("-rot", type=int, default=0)
+            parser.add_argument("-ss", type=float, default=0.0)
+            parser.add_argument("-t", type=float, default=None)
+            options, unknown = parser.parse_known_args(shlex.split(args))
+            if unknown:
+                raise ValueError("不支持的参数: " + " ".join(unknown))
+            if options.w <= 0:
+                raise ValueError("输出宽度必须大于 0")
+            if not math.isfinite(options.s) or options.s <= 0:
+                raise ValueError("速度倍数必须是大于 0 的有限数值")
+            if options.rot % 90:
+                raise ValueError("旋转角度必须是 90 的整数倍")
+            if not math.isfinite(options.ss) or options.ss < 0:
+                raise ValueError("截取起点必须是大于或等于 0 的秒数")
+            if options.t is not None and (
+                not math.isfinite(options.t) or options.t <= 0
+            ):
+                raise ValueError("截取长度必须是大于 0 的秒数")
+            fps = float(self.config.get("default_fps", 15))
+            if not math.isfinite(fps) or fps <= 0:
+                raise ValueError("配置帧率必须大于 0")
+            width = min(options.w, max(1, int(self.config.get("max_width", 720))))
+        except (ValueError, argparse.ArgumentError) as exc:
+            await event.send(
+                event.plain_result(
+                    f"⚠️ 参数有误: {exc}。示例：/转GIF -ss 3 -t 5 -w 320 -rot 90"
+                )
+            )
+            return
+
         url = await self.resolver.get_media_url(event, "video")
         if not url:
-            await event.send(event.plain_result("⚠️ 未发现可转换的视频！请长按引用群聊视频，或直接发送视频+指令。"))
+            await event.send(
+                event.plain_result(
+                    "⚠️ 未发现可转换的视频！请引用视频，或发送视频和指令。"
+                )
+            )
             return
-        
-        width = self.config.get("default_width", 400)
-        fps = self.config.get("default_fps", 15)
-        speed = 1.0
-        reverse = False
-        rotation = 0
-        
-        w_match = re.search(r'-w\s+(\d+)', args)
-        if w_match:
-            width = min(int(w_match.group(1)), self.config.get("max_width", 720))
-        s_match = re.search(r'-s\s+([\d.]+)', args)
-        if s_match:
-            speed = float(s_match.group(1))
-        if '-r' in args:
-            reverse = True
-        rot_match = re.search(r'-rot\s+(\d+)', args)
-        if rot_match:
-            rotation = int(rot_match.group(1)) % 360
-        
-        vid_path = os.path.join(self.temp_dir, f"vid_{uuid.uuid4().hex[:8]}.mp4")
-        gif_path = os.path.join(self.temp_dir, f"res_{uuid.uuid4().hex[:8]}.gif")
-        
+        video_path = Path(self.temp_dir) / f"vid_{uuid.uuid4().hex[:8]}.mp4"
+        gif_path = Path(self.temp_dir) / f"res_{uuid.uuid4().hex[:8]}.gif"
+        stage = "download"
+        sent = False
         try:
-            await self.resolver.download_media(url, vid_path, event)
-            await asyncio.to_thread(self._process_ffmpeg, vid_path, gif_path, width, speed, reverse, rotation, fps)
-            if os.path.exists(vid_path):
-                os.remove(vid_path)
-            await self.resolver.respond_result(event, gif_path)
-        except Exception as e:
-            if os.path.exists(vid_path):
-                os.remove(vid_path)
-            await event.send(event.plain_result(f"❌ 视频转 GIF 失败: {str(e)}"))
-
-    def _process_ffmpeg(self, in_p, out_p, w, s, r, rot, fps):
-        vf_parts = [f"fps={fps}", f"scale={w}:-1:flags=lanczos"]
-        if rot == 90:
-            vf_parts.append("transpose=1")
-        elif rot == 180:
-            vf_parts.append("transpose=2,transpose=2")
-        elif rot == 270:
-            vf_parts.append("transpose=2")
-        if s != 1.0:
-            vf_parts.append(f"setpts={1.0/s}*PTS")
-        if r:
-            vf_parts.append("reverse")
-        base_filter = ",".join(vf_parts)
-        
-        # 使用高质量调色板算法生成标准 GIF
-        filter_str = f"{base_filter},split[s0][s1];[s0]palettegen=max_colors=256:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3"
-        cmd = [
-            "ffmpeg", "-y", "-i", in_p,
-            "-vf", filter_str,
-            "-loop", "0",
-            out_p
-        ]
-        try:
-            subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, text=True)
-        except subprocess.CalledProcessError as e:
-            raise Exception(f"FFmpeg处理失败:\n{e.stderr[-300:]}")
+            await self.resolver.download_media(url, str(video_path), event)
+            stage = "convert"
+            await self.resolver.run_processing(
+                self.resolver.convert_to_gif,
+                video_path,
+                gif_path,
+                width=width,
+                fps=fps,
+                speed=options.s,
+                reverse=options.r,
+                rotation=options.rot % 360,
+                start=options.ss,
+                duration=options.t,
+            )
+            stage = "send"
+            await self.resolver.respond_result(event, str(gif_path))
+            sent = True
+        except Exception as exc:
+            logger.exception("Video-to-GIF %s failed", stage)
+            if stage == "send":
+                if isinstance(exc, TimeoutError) or "timeout" in str(exc).lower():
+                    message = "⚠️ GIF 已生成，但发送超时，暂时无法确认是否送达。请先查看聊天记录，避免重复转换。"
+                else:
+                    message = f"❌ GIF 已生成，但发送失败: {exc}"
+            elif stage == "download":
+                message = f"❌ 视频下载失败: {exc}"
+            else:
+                message = f"❌ 视频转 GIF 失败: {exc}"
+            await event.send(event.plain_result(message))
+        finally:
+            video_path.unlink(missing_ok=True)
+            if not sent:
+                gif_path.unlink(missing_ok=True)

@@ -28,13 +28,17 @@ def _command_tail(event):
     "gif_master",
     "AI_Meme_Master",
     "GIF与图像全能工具箱",
-    "1.4.0",
+    "1.4.1",
     "整合 GIF 动效、互动模板与 Patina 图像特效",
 )
 class GifMasterPlugin(Star):
     def __init__(self, context: Context, config: dict = None):
         super().__init__(context)
         self.config = config or self.context.get_plugin_config() or {}
+        self.resource_dir = os.path.join(os.path.dirname(__file__), "resource")
+        self.fallback_resource_dir = os.path.join(
+            os.path.dirname(__file__), "resource_fallbacks"
+        )
         self.resolver = MediaResolver(self.config, self.context)
 
         self.temp_dir = os.path.join("data", "gif_master")
@@ -50,6 +54,13 @@ class GifMasterPlugin(Star):
             self.temp_dir, self.config, self.resolver
         )
         self.patina_proc = PatinaProcessor(self.temp_dir, self.config, self.resolver)
+        try:
+            from .webui import GifGuideWebAPI
+
+            self.guide_web_api = GifGuideWebAPI(self)
+            self.guide_web_api.register()
+        except (ImportError, AttributeError):
+            self.guide_web_api = None
 
     # ====== 1. 变换类指令（精简模糊指令，全面明确方向） ======
     @filter.command("gif倒放")

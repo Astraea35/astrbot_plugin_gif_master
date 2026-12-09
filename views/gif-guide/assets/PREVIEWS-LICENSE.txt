@@ -1,0 +1,9 @@
+The GIF and PNG files under assets/previews/ are generated from the repository's
+original CC0 fallback artwork by its real TemplateProcessor pipeline.
+
+To the extent possible under law, Astraea35 has waived all copyright and related
+or neighboring rights to these preview assets under CC0 1.0:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The previews are illustrative page assets only. They do not replace an
+installation's existing resource/ template frames.

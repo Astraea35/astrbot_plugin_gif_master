@@ -6,3 +6,9 @@ __pycache__/
 上传GitHub.py
 upload.py
 upload.bat
+
+# Runtime data and generated caches
+data/gif_master/
+data/temp/
+data/cmd_config.json
+data/t2i_templates/

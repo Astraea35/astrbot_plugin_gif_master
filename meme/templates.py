@@ -13,6 +13,19 @@ class TemplateProcessor:
         self.resource_dir = os.path.join(
             os.path.dirname(os.path.dirname(__file__)), "resource"
         )
+        self.fallback_resource_dir = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)), "resource_fallbacks"
+        )
+
+    def _resource_path(self, relative: str) -> str:
+        """Prefer installed template assets and use the release fallback only if absent."""
+        primary = os.path.join(self.resource_dir, relative)
+        if os.path.exists(primary):
+            return primary
+        fallback = os.path.join(self.fallback_resource_dir, relative)
+        if os.path.exists(fallback):
+            return fallback
+        return primary
 
     @staticmethod
     def _natural_sort_key(filename: str):
@@ -77,7 +90,7 @@ class TemplateProcessor:
 
         if mode == "petpet":
             hand = PILImage.open(
-                os.path.join(self.resource_dir, "petpet_hand.png")
+                self._resource_path("petpet_hand.png")
             ).convert("RGBA")
             specs = [
                 (112, 112, 0, 0),
@@ -96,7 +109,7 @@ class TemplateProcessor:
                 durations.append(40)
 
         elif mode in ["shoot", "behead", "do", "lash"]:
-            frame_dir = os.path.join(self.resource_dir, f"{mode}_frames")
+            frame_dir = self._resource_path(f"{mode}_frames")
             if not os.path.isdir(frame_dir):
                 raise Exception(f"缺少资源 {mode}_frames 目录")
 

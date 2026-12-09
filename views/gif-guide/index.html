@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GIF 模板与指令</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">GIF 全能魔术工具箱</p>
+        <h1>GIF 模板与指令</h1>
+        <p class="lede">先看输入要求和效果，再复制命令回到聊天。页面只读取状态，不会执行转换或发送消息。</p>
+        <p id="summary" class="summary" role="status" aria-live="polite">正在读取模板和运行能力…</p>
+      </div>
+      <button id="refresh" class="button secondary" type="button">刷新状态</button>
+    </header>
+
+    <div id="error" class="notice error" role="alert" hidden></div>
+    <p id="copy-notice" class="sr-only" role="status" aria-live="polite"></p>
+
+    <section class="runtime panel" aria-labelledby="runtime-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="runtime-title">当前运行能力</h2>
+          <p>来自运行中的插件配置、模板目录和 FFmpeg 探测；设置请使用插件齿轮。</p>
+        </div>
+        <span id="version-badge" class="version-badge">等待读取</span>
+      </div>
+      <div id="runtime-stats" class="runtime-stats"></div>
+      <div class="runtime-columns">
+        <section aria-labelledby="output-title">
+          <h3 id="output-title">输出与限制</h3>
+          <ul id="output-settings" class="fact-list"></ul>
+        </section>
+        <section aria-labelledby="resource-title">
+          <h3 id="resource-title">模板资源</h3>
+          <ul id="resource-list" class="resource-list"></ul>
+        </section>
+      </div>
+    </section>
+
+    <section class="catalog-tools" aria-label="搜索命令">
+      <label class="search-field" for="search">
+        <span>搜索模板或命令</span>
+        <input id="search" type="search" autocomplete="off" placeholder="例如：摸头、视频、@、-p">
+      </label>
+      <p id="filter-summary" class="filter-summary" role="status"></p>
+    </section>
+
+    <p id="empty" class="empty-state" hidden>没有匹配的模板或命令。换个关键词，或清空搜索。</p>
+    <div id="groups" class="groups"></div>
+
+    <footer class="page-footer">
+      <p>页面示例由项目自行生成的 CC0 素材和真实模板处理器产物制作，仅作示意。执行时优先使用本机 <code>resource/</code> 的已安装互动帧，不会因打开或更新页面而覆盖。</p>
+    </footer>
+  </main>
+
+  <script src="/api/plugin/page/bridge-sdk.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

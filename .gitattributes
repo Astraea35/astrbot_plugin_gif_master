@@ -1,0 +1,12 @@
+# Keep historical runtime template frames in the repository history, but omit
+# them from release source archives. Existing installations retain their files;
+# fresh archives can use the separately licensed resource_fallbacks/ assets.
+resource/petpet_hand.png export-ignore
+resource/shoot_frames export-ignore
+resource/shoot_frames/** export-ignore
+resource/behead_frames export-ignore
+resource/behead_frames/** export-ignore
+resource/do_frames export-ignore
+resource/do_frames/** export-ignore
+resource/lash_frames export-ignore
+resource/lash_frames/** export-ignore

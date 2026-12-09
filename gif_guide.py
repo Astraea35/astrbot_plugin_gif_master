@@ -586,7 +586,7 @@ class GifGuideService:
                 commands.append(command)
 
         return {
-            "plugin_version": "1.4.1",
+            "plugin_version": "1.4.2",
             "generated_at": datetime.now(timezone.utc)
             .isoformat(timespec="seconds")
             .replace("+00:00", "Z"),

@@ -1,9 +1,12 @@
 import ast
 import json
 from pathlib import Path
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 
 import pytest
+from astrbot.core.star.context import Context
+from astrbot.core.star.star_manager import PluginManager
+from astrbot.dashboard.api.plugins import _match_registered_web_api
 
 from gif_guide import CARD_GROUPS, GifGuideService
 from meme.templates import TemplateProcessor
@@ -83,7 +86,7 @@ async def test_snapshot_is_read_only_and_excludes_unrelated_config(tmp_path):
             "max_concurrent_tasks": 3,
             "task_timeout_seconds": 150,
             "default_pixel_p": 64,
-            "napcat_media_share_path": r"\\private-share\secret",
+            "napcat_media_share_path": r"\\share-location\opaque-value",
             "font_path": r"C:\private\font.ttf",
         },
         tmp_path / "installed",
@@ -95,7 +98,7 @@ async def test_snapshot_is_read_only_and_excludes_unrelated_config(tmp_path):
     assert data["settings"]["send_mode"] == "作为文件发送"
     assert data["settings"]["enable_at_avatar"] is False
     assert data["settings"]["default_width"] == 360
-    assert "private-share" not in serialized
+    assert "share-location" not in serialized
     assert "private\\font" not in serialized
     assert data["notice"].startswith("页面打开只读取状态")
     petpet = data["groups"][0]["commands"][0]
@@ -114,23 +117,75 @@ async def test_real_ffmpeg_probe_does_not_expose_executable_path():
     assert "/usr/" not in serialized
 
 
-def test_read_only_status_route_is_registered():
-    routes = []
+def test_status_route_matches_production_metadata_and_real_host_router():
+    metadata = PluginManager._load_plugin_metadata(str(ROOT))
+    assert metadata is not None
+    assert metadata.name == "GIF全能魔术工具箱"
+    assert metadata.plugin_id == "astraea35/gif全能魔术工具箱"
 
-    def register(path, handler, methods, description):
-        routes.append((path, handler, methods, description))
-
+    context = SimpleNamespace(registered_web_apis=[])
+    context.register_web_api = MethodType(Context.register_web_api, context)
+    context.get_all_stars = lambda: [metadata]
     plugin = SimpleNamespace(
         config={},
         resource_dir=ROOT / "resource",
         fallback_resource_dir=ROOT / "resource_fallbacks",
-        context=SimpleNamespace(register_web_api=register),
+        context=context,
+        plugin_id=metadata.plugin_id,
+        name=metadata.plugin_id.split("/", 1)[1],
     )
     api = GifGuideWebAPI(plugin)
     api.register()
 
-    assert len(routes) == 1
-    path, handler, methods, _description = routes[0]
-    assert path == "/astrbot_plugin_gif_master/gif-guide/status"
+    assert len(context.registered_web_apis) == 1
+    path, handler, methods, _description = context.registered_web_apis[0]
+    assert path == "/GIF全能魔术工具箱/gif-guide/status"
     assert methods == ["GET"]
     assert handler == api.status
+
+    expected_path = "GIF全能魔术工具箱/gif-guide/status"
+    matched = _match_registered_web_api(
+        context.registered_web_apis,
+        expected_path,
+        "GET",
+    )
+    assert matched is not None
+    assert matched[0] == api.status
+    assert matched[1] == {}
+    assert (
+        _match_registered_web_api(
+            context.registered_web_apis,
+            "astrbot_plugin_gif_master/gif-guide/status",
+            "GET",
+        )
+        is None
+    )
+    assert (
+        _match_registered_web_api(
+            context.registered_web_apis,
+            "gif全能魔术工具箱/gif-guide/status",
+            "GET",
+        )
+        is None
+    )
+
+
+def test_status_route_falls_back_to_injected_plugin_name():
+    routes = []
+    plugin = SimpleNamespace(
+        config={},
+        resource_dir=ROOT / "resource",
+        fallback_resource_dir=ROOT / "resource_fallbacks",
+        context=SimpleNamespace(
+            get_all_stars=lambda: [],
+            register_web_api=lambda path, handler, methods, desc: routes.append(
+                (path, handler, methods, desc)
+            ),
+        ),
+        name="isolated-page-name",
+    )
+
+    api = GifGuideWebAPI(plugin)
+    api.register()
+
+    assert routes[0][0] == "/isolated-page-name/gif-guide/status"

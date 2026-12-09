@@ -5,6 +5,63 @@ from astrbot.api import logger
 from .gif_guide import GifGuideService
 
 
+def _plugin_metadata(plugin):
+    """Find the metadata record AstrBot registered for this plugin instance."""
+    context = getattr(plugin, "context", None)
+    get_all_stars = getattr(context, "get_all_stars", None)
+    if not callable(get_all_stars):
+        return None
+
+    try:
+        plugins = list(get_all_stars())
+    except Exception:
+        return None
+
+    plugin_id = str(getattr(plugin, "plugin_id", "") or "").strip()
+    module_path = str(getattr(plugin.__class__, "__module__", "") or "").strip()
+
+    by_id = [
+        metadata
+        for metadata in plugins
+        if plugin_id
+        and str(getattr(metadata, "plugin_id", "") or "").strip() == plugin_id
+    ]
+    by_module = (
+        [
+            metadata
+            for metadata in by_id
+            if str(getattr(metadata, "module_path", "") or "").strip() == module_path
+        ]
+        if module_path
+        else []
+    )
+    if by_module:
+        return by_module[-1]
+    if by_id:
+        return by_id[-1]
+    by_module = (
+        [
+            metadata
+            for metadata in plugins
+            if str(getattr(metadata, "module_path", "") or "").strip() == module_path
+        ]
+        if module_path
+        else []
+    )
+    return by_module[-1] if by_module else None
+
+
+def _plugin_page_name(plugin) -> str:
+    """Resolve the metadata name used by AstrBot's plugin page bridge."""
+    metadata = _plugin_metadata(plugin)
+    for source in (metadata, plugin):
+        for attribute in ("name", "display_name", "metadata_name"):
+            value = getattr(source, attribute, None)
+            if isinstance(value, str) and value.strip():
+                return value.strip().strip("/")
+    return ""
+
+
 class GifGuideWebAPI:
     """Register and serve the read-only GIF command guide page API."""
 
@@ -24,8 +81,12 @@ class GifGuideWebAPI:
             from astrbot.api import web as plugin_web  # noqa: F401
         except ImportError:
             return
+        plugin_page_name = _plugin_page_name(self.plugin)
+        if not plugin_page_name:
+            logger.error("GIF guide API route cannot resolve the registered plugin name")
+            return
         register(
-            "/astrbot_plugin_gif_master/gif-guide/status",
+            f"/{plugin_page_name}/gif-guide/status",
             self.status,
             ["GET"],
             "GIF 模板、命令目录、资源与 FFmpeg 只读状态",

@@ -28,7 +28,7 @@ def _command_tail(event):
     "gif_master",
     "AI_Meme_Master",
     "GIF与图像全能工具箱",
-    "1.4.1",
+    "1.4.2",
     "整合 GIF 动效、互动模板与 Patina 图像特效",
 )
 class GifMasterPlugin(Star):

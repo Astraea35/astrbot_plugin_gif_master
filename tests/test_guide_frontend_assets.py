@@ -15,7 +15,7 @@ def test_metadata_declares_the_plugin_page():
     assert "views:" in metadata
     assert "name: gif-guide" in metadata
     assert "title: GIF 模板与指令" in metadata
-    assert 'version: "1.4.1"' in metadata
+    assert 'version: "1.4.2"' in metadata
 
 
 def test_interactive_previews_are_small_animated_and_distributable():
